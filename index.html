@@ -23045,7 +23045,7 @@ function watchDayChange(){
    內含：逐句朗讀與背景播放、畫線默想、小智（美編／收合／接續／追問／回答對象）、
         經文美圖工作室（＋media.js 配樂錄影作品）、讀經樂、課程獎章、字級主題三語、自動更新。
    ===================================================================== */
-var APPVER = '4.0.202611021754-cr-ws3-fs1103-xz1103-au1103-xzm1103-rf1105-ap1107-cs1109-xj1109-tb1109-at1109-cw1109-np1109-sv1109-mg1109-rt1109-ct1109-hb1109-tm1109-ub1109-dm1109-sh1109-rc1109-nt1109-nv1109-ln1109-wa1110-em1110-ff1110-oz1110-nf1110-xa1110-fs1110-lk1110-vf1110-vv1110-vb1110-kb1110-kf1110-ac1111-vg1111d-xl1111-vf1111-eco1111-ef1111-sw1111-lg1111-xa1113-dv1126b-mu1129-fx1205-xr1205';
+var APPVER = '4.0.202611021754-cr-ws3-fs1103-xz1103-au1103-xzm1103-rf1105-ap1107-cs1109-xj1109-tb1109-at1109-cw1109-np1109-sv1109-mg1109-rt1109-ct1109-hb1109-tm1109-ub1109-dm1109-sh1109-rc1109-nt1109-nv1109-ln1109-wa1110-em1110-ff1110-oz1110-nf1110-xa1110-fs1110-lk1110-vf1110-vv1110-vb1110-kb1110-kf1110-ac1111-vg1111d-xl1111-vf1111-eco1111-ef1111-sw1111-lg1111-xa1113-dv1126b-mu1129-fx1205-xr1205-st1205';
 var SVC = {
   xz: (window.APP_CONFIG && window.APP_CONFIG.aiEndpoint) || 'https://xiaozhi-proxy.spch321.workers.dev',
   tts: (window.APP_CONFIG && window.APP_CONFIG.ttsEndpoint) || 'https://azure-tts.spch321.workers.dev',
@@ -24019,6 +24019,69 @@ function extractReply(d) {
   if (d.content && d.content.length) { for (var i = 0; i < d.content.length; i++) if (d.content[i].type === 'text' || d.content[i].text) t += d.content[i].text || ''; if (t) return t; }
   return d.reply || d.text || d.message || (d.choices && d.choices[0] && d.choices[0].message ? d.choices[0].message.content : '') || '';
 }
+/* ---------- 小智回答：逐字顯示（串流，-st1205）----------
+   Worker 回 text/event-stream 就邊收邊畫；回 JSON（舊 Worker、自備金鑰）就照舊一次顯示。 */
+var STREAM_OK = typeof ReadableStream === 'function' && typeof TextDecoder === 'function' && typeof Response !== 'undefined' && 'body' in Response.prototype && !!window.AbortController && !!window.fetch;
+function readSSE(res, onDelta, idleMs, ac) {
+  var rd = res.body.getReader(), dec = new TextDecoder('utf-8'), buf = '', out = '', stop = '', err = '', cut = false, idle = 0;
+  function arm() { clearTimeout(idle); idle = setTimeout(function () { try { ac.abort(); } catch (e) { } }, idleMs); }
+  function eat(blk) {
+    blk.split(/\r?\n/).forEach(function (line) {
+      if (line.indexOf('data:') !== 0) return;
+      var j; try { j = JSON.parse(line.slice(5).trim()); } catch (e) { return; } if (!j) return;
+      if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta' && j.delta.text) { out += j.delta.text; if (onDelta) onDelta(out); }
+      else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) stop = j.delta.stop_reason;
+      else if (j.type === 'error') err = (j.error && j.error.message) || 'stream error';
+    });
+  }
+  arm();
+  function pump() {
+    return rd.read().then(function (x) {
+      if (x.done) return; arm(); buf += dec.decode(x.value, { stream: true });
+      var k; while ((k = buf.search(/\r?\n\r?\n/)) >= 0) { var blk = buf.slice(0, k); buf = buf.slice(k).replace(/^\r?\n\r?\n/, ''); eat(blk); }
+      return pump();
+    });
+  }
+  return pump().then(function () { if (buf.trim()) eat(buf); }, function () { cut = true; }).then(function () { clearTimeout(idle); return { out: out, stop: stop, err: err, cut: cut }; });
+}
+/* 送出小智對話；onDelta 有給且瀏覽器支援就請求串流。cb(status, text, sse)：串流結束時 status=200、sse={out,stop,err,cut} */
+function aicPost(payload, onDelta, cb) {
+  if (!onDelta || !STREAM_OK) { ajax('POST', SVC.xz, payload, null, cb, null, 60000); return; }
+  var ac = new AbortController(), tm = setTimeout(function () { try { ac.abort(); } catch (e) { } }, 60000), fin = false;
+  function end(a, b, c) { if (fin) return; fin = true; clearTimeout(tm); cb(a, b, c); }
+  var body = {}; for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k)) body[k] = payload[k];
+  body.stream = true;
+  try {
+    fetch(SVC.xz, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }).then(function (res) {
+      var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+      if (res.ok && /text\/event-stream/i.test(ct) && res.body && res.body.getReader) {
+        clearTimeout(tm);   /* 已經開始收字，改由「閒置 30 秒」把關 */
+        return readSSE(res, onDelta, 30000, ac).then(function (g) { end(200, '', g); });
+      }
+      return res.text().then(function (t) { end(res.status, t); });
+    })['catch'](function (e) { end(e && e.name === 'AbortError' ? -1 : 0, null); });
+  } catch (e) { end(0, null); }
+}
+/* 第一個字到才整頁重畫一次（「思想中」換成回答），之後只更新這一則的內文，約每 100 毫秒一次 */
+var SSX = { shown: false, timer: 0, txt: '', any: false };
+function aicStreamReset() { clearTimeout(SSX.timer); SSX.timer = 0; SSX.shown = false; SSX.txt = ''; }
+function aicStreamPaint(last, base, txt) {
+  var full = base ? joinCont(base, txt) : txt;
+  SSX.txt = full; last.text = full;
+  if (!SSX.shown) {
+    SSX.shown = true; SSX.any = true; last.wait = false; last.cont = true; last.stream = true;
+    if (aic.open) {
+      renderAIC();
+      setTimeout(function () { var el = document.getElementById('msg' + aic.msgs.indexOf(last)); if (el) try { el.scrollIntoView({ block: 'start' }); } catch (e) { } }, 80);
+    }
+    return;
+  }
+  if (SSX.timer) return;
+  SSX.timer = setTimeout(function () {
+    SSX.timer = 0; var el = document.querySelector('#msg' + aic.msgs.indexOf(last) + ' .msg-body');
+    if (el) { el.innerHTML = mdToHtml(SSX.txt); try { simpifyEl(el); } catch (e) { } }
+  }, 100);
+}
 function sendChat(text, src) {
   text = trim(text); if (!text || aic.busy) return;
   try { XZ2.collapse(); } catch (e) { }
@@ -24034,12 +24097,14 @@ function sendChat(text, src) {
   try { k3track('ai_ask'); } catch (e) { }
   var msgs = []; eachA(aic.msgs, function (m) { if (!m.wait && !m.crisis && m.text && !m.err) msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }); });
   msgs = msgs.slice(-12); while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-  var acc = '', sys = aicSystem(), guessed = 0;
+  var acc = '', sys = aicSystem(), guessed = 0, noStream = false;
+  SSX.any = false; aicStreamReset();
   function done(r, st) {
+    aicStreamReset(); last.stream = false;
     last.wait = false; last.cont = false; foldOld(); last.fold = false;
     if (r) { last.text = r; last.ok = true; } else { last.text = T('chatErr') + (st ? '（' + (st > 0 ? 'http ' + st : (st < 0 ? 'timeout' : 'network')) + '）' : ''); last.err = true; }
     aic.busy = false; BUSY = BUSY_OTHER(); chatSave();
-    if (aic.open) { renderAIC(); var el = document.getElementById('msg' + (aic.msgs.length - 1)); if (el) try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { } }
+    if (aic.open) { renderAIC(); if (!SSX.any) { var el = document.getElementById('msg' + (aic.msgs.length - 1)); if (el) try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { } } }
     else toast(T('xzReplied'));
     updIdle();
   }
@@ -24047,16 +24112,19 @@ function sendChat(text, src) {
     var ms = msgs.slice(); if (k) { ms.push({ role: 'assistant', content: acc }); ms.push({ role: 'user', content: T('xzGoOn') }); }
     var payload = { model: SVC.model, max_tokens: XZ2.maxTokens(), system: sys, messages: ms };
     (function attempt(n) {
-      ajax('POST', SVC.xz, payload, null, function (st, txt) {
+      var base = k ? acc : '', want = STREAM_OK && !noStream; aicStreamReset();
+      aicPost(payload, want ? function (t2) { aicStreamPaint(last, base, t2); } : null, function (st, txt, sse) {
         var r = '', d = null;
-        if (st === 200) { try { d = JSON.parse(txt); r = extractReply(d); } catch (e) { r = txt; } }
+        if (sse) { r = sse.out; d = (sse.cut || sse.err) ? { stop_reason: 'max_tokens' } : { stop_reason: sse.stop || '' }; if (!r) noStream = true; }
+        else if (st === 200) { try { d = JSON.parse(txt); r = extractReply(d); } catch (e) { r = txt; } }
+        else if (want && st <= 0) noStream = true;
         if (!r && n < 2) { setTimeout(function () { attempt(n + 1); }, 900 * (n + 1)); return; }
         if (!r) { done(acc, acc ? 0 : st); return; }
         acc = k ? joinCont(acc, r) : r;
         var c = cutOff(d, acc);
         if ((c.sure && k < 4) || (c.guess && !guessed && k < 4)) {
           if (c.guess) guessed = 1;
-          last.wait = false; last.cont = true; last.text = acc; if (aic.open) { renderAIC(); }
+          last.wait = false; last.cont = true; last.stream = false; last.text = acc; aicStreamReset(); if (aic.open) { renderAIC(); }
           round(k + 1); return;
         }
         done(acc, st);
@@ -24086,9 +24154,9 @@ renderAIC = function () {
         var lg = msgLong(m), fd = lg && m.fold;
         mh += '<div class="aic-msg aic-ai' + (fd ? ' fold' : '') + '" id="msg' + i + '"><div class="aic-bubble"><div class="msg-body">' +
           (m.wait ? '<span class="aic-typing"><span></span><span></span><span></span></span> ' + esc(T('thinking')) : mdToHtml(m.text)) +
-          (m.cont ? '<p class="xs"><span class="aic-typing"><span></span><span></span><span></span></span> ' + esc(T('xzCont')) + '</p>' : '') + '</div>' +
+          (m.cont && !m.stream ? '<p class="xs"><span class="aic-typing"><span></span><span></span><span></span></span> ' + esc(T('xzCont')) + '</p>' : '') + '</div>' +
           (lg ? '<button class="msg-more" data-xact="msgfold" data-i="' + i + '">' + esc(T(fd ? 'foldMore' : 'foldLess')) + '</button>' : '');
-        if (!m.wait && !m.cont && !m.err && !m.crisis) {
+        if (!m.wait && !m.cont && !m.stream && !m.err && !m.crisis) {
           var q = (i > 0 && aic.msgs[i - 1] && aic.msgs[i - 1].role === 'user') ? aic.msgs[i - 1].text : '';
           var fav = aicIsFav(q, m.text);
           mh += '<div class="msg-actions"><button class="msg-act' + (fav ? ' on' : '') + '" data-xact="msgfav" data-i="' + i + '">★ ' + esc(fav ? T('favOn') : T('favB')) + '</button>' +
