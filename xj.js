@@ -104,7 +104,7 @@
   function fetchHome(force, cb) {
     if (!X) { if (cb) cb(null); return; }
     if (!force && DATA && now() - NW.at < 60000) { if (cb) cb(DATA); return; }
-    if (NW.busy) { if (cb) cb(DATA); return; }
+    if (NW.busy) { if (cb) cb(null); return; }   /* xr1205：請求進行中不要同步回呼（after→fetchHome→rr 會無限遞迴） */
     NW.busy = 1;
     api(NEWS, 'GET', '/c/' + X.code + '?day=' + today(), null, function (j, e) {
       NW.busy = 0;
@@ -452,7 +452,7 @@
     if (!X) { if (cb) cb(null); return; }
     var d = today();
     if (!force && TD.list && TD.day === d && now() - TD.at < 60000) { if (cb) cb(TD.list); return; }
-    if (TD.busy) { if (cb) cb(TD.list); return; }
+    if (TD.busy) { if (cb) cb(null); return; }   /* xr1205：同上 */
     TD.busy = 1;
     api(CHAT, 'GET', '/c/' + X.code + '/today?day=' + d, null, function (j) {
       TD.busy = 0; if (j) { TD.list = j.list; TD.day = d; TD.at = now(); }
