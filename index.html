@@ -18782,13 +18782,14 @@ function rvFetchPiece(piece){
       if(blob){ try{ var url=URL.createObjectURL(blob); rv.cache[key]=url; resolve(url); return; }catch(e){} }
       var ep=(window.APP_CONFIG&&window.APP_CONFIG.ttsEndpoint)||"";
       fetch(ep,{ method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({ voice:rvVoiceName(), rate:rvRateAttr(), sil:140, silc:140, sile:260, text:piece })
+        body:JSON.stringify({ voice:rvVoiceName(), rate:"+0%", sil:140, silc:140, sile:260, text:piece })
       }).then(function(res){ if(!res.ok) throw new Error("TTS HTTP "+res.status); return res.blob(); })
         .then(function(b){ try{ rvCachePut(key,b); }catch(e){} var url; try{ url=URL.createObjectURL(b); rv.cache[key]=url; }catch(e){} resolve(url); })
         .catch(reject);
     });
   });
 }
+function rvApplyRate(a){ try{ var f=1+(parseInt(rvRateAttr(),10)||0)/100; a.defaultPlaybackRate=f; a.playbackRate=f; a.preservesPitch=true; a.webkitPreservesPitch=true; }catch(e){} }
 function rvStop(){
   rv.token++; rv.active=false; rv.queue=[]; rv.idx=0;
   if(rv.audio){ try{ rv.audio.pause(); }catch(e){} rv.audio.onended=null; rv.audio.onerror=null; }
@@ -18815,7 +18816,7 @@ function rvSpeak(text, onDone){
     rvFetchPiece(rv.queue[i]).then(function(url){
       if(my!==rv.token) return;
       a.onended=null; a.onerror=null;
-      a.src=url;
+      rvApplyRate(a); a.src=url; rvApplyRate(a);
       a.onended=function(){ if(my===rv.token) playAt(i+1); };
       a.onerror=function(){ rvFallbackChunk(rv.queue[i], function(){ if(my===rv.token) playAt(i+1); }); };
       var p=a.play();
@@ -23045,7 +23046,7 @@ function watchDayChange(){
    內含：逐句朗讀與背景播放、畫線默想、小智（美編／收合／接續／追問／回答對象）、
         經文美圖工作室（＋media.js 配樂錄影作品）、讀經樂、課程獎章、字級主題三語、自動更新。
    ===================================================================== */
-var APPVER = '4.0.202611021754-cr-ws3-fs1103-xz1103-au1103-xzm1103-rf1105-ap1107-cs1109-xj1109-tb1109-at1109-cw1109-np1109-sv1109-mg1109-rt1109-ct1109-hb1109-tm1109-ub1109-dm1109-sh1109-rc1109-nt1109-nv1109-ln1109-wa1110-em1110-ff1110-oz1110-nf1110-xa1110-fs1110-lk1110-vf1110-vv1110-vb1110-kb1110-kf1110-ac1111-vg1111d-xl1111-vf1111-eco1111-ef1111-sw1111-lg1111-xa1113-dv1126b-mu1129-fx1205-xr1205-st1205-pn1220-gn1220bc-bg1221h';
+var APPVER = '4.0.202611021754-cr-ws3-fs1103-xz1103-au1103-xzm1103-rf1105-ap1107-cs1109-xj1109-tb1109-at1109-cw1109-np1109-sv1109-mg1109-rt1109-ct1109-hb1109-tm1109-ub1109-dm1109-sh1109-rc1109-nt1109-nv1109-ln1109-wa1110-em1110-ff1110-oz1110-nf1110-xa1110-fs1110-lk1110-vf1110-vv1110-vb1110-kb1110-kf1110-ac1111-vg1111d-xl1111-vf1111-eco1111-ef1111-sw1111-lg1111-xa1113-dv1126b-mu1129-fx1205-xr1205-st1205-pn1220-gn1220bc-bg1221h-sp1222';
 var SVC = {
   xz: (window.APP_CONFIG && window.APP_CONFIG.aiEndpoint) || 'https://xiaozhi-proxy.spch321.workers.dev',
   tts: (window.APP_CONFIG && window.APP_CONFIG.ttsEndpoint) || 'https://azure-tts.spch321.workers.dev',
@@ -23194,6 +23195,8 @@ var RATES = ['-12%', '+0%', '+10%', '+20%'];
 function voiceIdx() { var i = +(S.voice[VL()] || 0); return (i >= 0 && i < VOICES[VL()].length) ? i : 0; }
 function voiceName() { return VOICES[VL()][voiceIdx()][0]; }
 function rateAttr() { return RATES[S.rate] || '+0%'; }
+/* sp1222：語速不再交給雲端合成（每個語速一份錄音很貴），雲端固定 +0%，快慢改由手機 playbackRate 調整（音調不變） */
+function ttsApplyRate(a) { try { var f = 1 + (parseInt(rateAttr(), 10) || 0) / 100; a.defaultPlaybackRate = f; a.playbackRate = f; a.preservesPitch = true; a.webkitPreservesPitch = true; } catch (e) { } }
 
 var spk = { on: false, items: [], idx: 0, cache: {}, native: false, abort: false, title: '' };
 var raManualAt = 0, ttsEl = null, ttsUnlocked = false, ttsLastErr = '', sayKey = null, wakeLock = null, sayDone = null;
@@ -23355,13 +23358,13 @@ function ttsUnlock() {
 var TTS_MEM = {}, ttsDownUntil = 0;   /* rf1105 斷路器：雲端連續失敗後 20 秒內直接用裝置語音 */
 function ttsFetch(text, cb, tries, quick) {
   tries = tries || 0;
-  var key = voiceName() + '|' + rateAttr() + '|' + text;
+  var key = voiceName() + '|+0%|' + text;
   if (TTS_MEM[key]) { cb(TTS_MEM[key]); return; }
   if (navigator.onLine === false) { ttsLastErr = 'offline'; cb(null); return; }
   rvCacheGet(key, function (blob) {
     if (blob && blob.size > 128) { var u0 = URL.createObjectURL(blob); TTS_MEM[key] = u0; cb(u0); return; }
     if (Date.now() < ttsDownUntil) { ttsLastErr = 'cloud-down'; cb(null); return; }
-    ajax('POST', SVC.tts, { voice: voiceName(), rate: rateAttr(), sil: 140, silc: 140, sile: 260, text: text }, 'arraybuffer', function (st, buf) {
+    ajax('POST', SVC.tts, { voice: voiceName(), rate: '+0%', sil: 140, silc: 140, sile: 260, text: text }, 'arraybuffer', function (st, buf) {
       if (st === 200 && buf && buf.byteLength > 128) {
         var b = new Blob([buf], { type: 'audio/mpeg' }); try { rvCachePut(key, b); } catch (e) { }
         var u = URL.createObjectURL(b); TTS_MEM[key] = u; cb(u); return;
@@ -23509,7 +23512,7 @@ function ttsPlayFrom(i) {
     for (var k = i + 1; k <= i + TTS_LOOK; k++) ttsPrefetch(k);
     var url = spk.cache[i];
     if (!url) { ttsNativeFrom(i); return; }
-    var a = ttsAudio(); a.onended = null; a.onerror = null; a.ontimeupdate = null; a.src = url;
+    var a = ttsAudio(); a.onended = null; a.onerror = null; a.ontimeupdate = null; ttsApplyRate(a); a.src = url; ttsApplyRate(a);
     a.ontimeupdate = function () { if (!spk.on || spk.idx !== i) return; var d = a.duration; if (d && isFinite(d)) raProgress(spk.items[i], a.currentTime / d); };
     a.onended = function () { a.ontimeupdate = null; if (spk.on && !spk.abort && my === spk) ttsPlayFrom(i + 1); };
     a.onerror = function () { if (spk.on && !spk.abort && my === spk) ttsNativeFrom(i); };
@@ -23552,7 +23555,7 @@ function speakText(text, key, title, onEnd) {
     var run = function () {
       if (sayKey !== myKey) return; if (parts[k + 1]) fetchAt(k + 1, function () { });
       var u = urls[k]; if (!u) { nat(k); return; }
-      var a = ttsAudio(); a.ontimeupdate = null; a.onended = function () { playAt(k + 1); }; a.onerror = function () { nat(k); }; a.src = u;
+      var a = ttsAudio(); a.ontimeupdate = null; a.onended = function () { playAt(k + 1); }; a.onerror = function () { nat(k); }; ttsApplyRate(a); a.src = u; ttsApplyRate(a);
       var p = a.play(); if (p && p['catch']) p['catch'](function () { nat(k); });
     };
     if (urls[k] === 0) { var w = setInterval(function () { if (urls[k] !== 0) { clearInterval(w); run(); } }, 120); } else fetchAt(k, run);
@@ -25266,7 +25269,7 @@ document.addEventListener('click', function (e) {
     case 'plgive': if (PL) { PL.solved = true; PL.gave = true; render('play'); } break;
     case 'rwagain': eachA(rwUnits(), function (c) { if (c.id === n.getAttribute('data-u')) rwShow(c, true); }); break;
     case 'voice': S.voice[VL()] = i; save(); renderVoiceBlock(); speakText(T('voiceSample'), 'vt', T('voiceT')); break;
-    case 'rate': S.rate = i; save(); renderVoiceBlock(); break;
+    case 'rate': S.rate = i; save(); renderVoiceBlock(); try { if (ttsEl) ttsApplyRate(ttsEl); } catch (e) { } break;
     case 'voicetest': speakText(T('voiceSample'), 'vt', T('voiceT')); break;
     case 'ttsclear': window.rvClearCache(); TTS_MEM = {}; break;
     case 'chkupd': checkUpdate(1); break;
