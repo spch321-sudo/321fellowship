@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>321 總入口測試</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="入口測試">
+<meta name="theme-color" content="#12233F">
+<link rel="manifest" href="hubtest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+body{margin:0;font:19px/1.65 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:#f7f5ef;color:#1b2740;padding:calc(18px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom))}
+h1{font-size:25px;margin:0 0 6px}h2{font-size:21px;margin:26px 0 8px}
+.card{background:#fff;border:1px solid #d9d4c5;border-radius:16px;padding:14px 16px;margin:12px 0}
+.big{font-size:22px;font-weight:700}.ok{color:#1d7a3a}.no{color:#b3261e}.mut{color:#5b6475;font-size:17px}
+a.go{display:block;text-align:center;background:#1f3a6e;color:#fff;text-decoration:none;border-radius:14px;padding:14px;margin:10px 0;font-size:20px;font-weight:700}
+ol{padding-left:1.3em;margin:6px 0}li{margin:6px 0}
+#code{font-size:30px;font-weight:800;letter-spacing:2px;text-align:center;padding:10px 0}
+</style>
+</head>
+<body>
+<h1>321 總入口測試</h1>
+<div class="mut">這一頁只是測試用，測完可以從主畫面刪掉。</div>
+
+<div class="card"><div class="mut">第一關：是不是從主畫面打開的</div><div class="big" id="a">檢查中…</div></div>
+<div class="card"><div class="mut">第二關：看不看得到互動聖經的資料</div><div class="big" id="b">還沒去過互動聖經</div></div>
+<div class="card"><div class="mut">請把下面這組代碼告訴 Claude</div><div id="code">—</div></div>
+
+<h2>怎麼測</h2>
+<ol>
+<li>如果第一關是紅字：點 Safari 下方的「分享」→「加入主畫面」→「加入」，再從主畫面點「入口測試」打開。</li>
+<li>第一關變綠字之後，點下面的藍色按鈕去互動聖經。</li>
+<li>到了互動聖經，看畫面<b>最上面或最下面有沒有多出一條瀏覽器的工具列</b>（有「完成」或網址的那一條），記住有或沒有。</li>
+<li>用手指從<b>螢幕最左邊往右滑</b>回到這一頁；如果是有「完成」的那種，就點「完成」。</li>
+<li>回來後把代碼，加上「有工具列」或「沒有工具列」，告訴 Claude。</li>
+</ol>
+<a class="go" href="/bible/">去 321互動聖經</a>
+<a class="go" href="/321-php/">去 腓立比書講義</a>
+<script>
+(function(){
+  var A=0,B=0;
+  function run(){
+    try{A=(window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches))?1:0;}catch(e){}
+    var a=document.getElementById('a');a.textContent=A?'✓ 是，從主畫面打開的':'✗ 不是，現在是在瀏覽器裡';a.className='big '+(A?'ok':'no');
+    var seen=0,went=0,n=0;
+    try{localStorage.setItem('hub321.test',String(Date.now()));n=localStorage.length;went=sessionStorage.getItem('hub321.went')||localStorage.getItem('hub321.went')?1:0;
+      for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i)||'';if(/^ib_|^ib\.|^bible/i.test(k)){seen=1;break;}}}catch(e){}
+    B=seen?1:0;
+    var b=document.getElementById('b');
+    if(seen){b.textContent='✓ 看得到（資料是共用的）';b.className='big ok';}
+    else if(went){b.textContent='✗ 看不到（資料沒有共用）';b.className='big no';}
+    else{b.textContent='還沒去過互動聖經';b.className='big';}
+    document.getElementById('code').textContent='A'+A+' B'+B+(went?' W1':' W0')+' N'+n;
+  }
+  var as=document.querySelectorAll('a.go');for(var i=0;i<as.length;i++){as[i].addEventListener('click',function(){try{localStorage.setItem('hub321.went','1');}catch(e){}});}
+  run();window.addEventListener('pageshow',run);document.addEventListener('visibilitychange',function(){if(!document.hidden)run();});
+})();
+</script>
+</body>
+</html>
