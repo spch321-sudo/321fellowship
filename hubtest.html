@@ -36,10 +36,14 @@ ol{padding-left:1.3em;margin:6px 0}li{margin:6px 0}
 <li>用手指從<b>螢幕最左邊往右滑</b>回到這一頁；如果是有「完成」的那種，就點「完成」。</li>
 <li>回來後把代碼，加上「有工具列」或「沒有工具列」，告訴 Claude。</li>
 </ol>
+<h2>試用「回入口」按鈕</h2>
+<div class="mut">從下面進去後，畫面左下角會多一顆藍色的「⌂」，點它就回到這一頁。</div>
+<a class="go" href="/321fellowship/">去 國度321空中團契</a>
 <a class="go" href="/bible/">去 321互動聖經</a>
 <a class="go" href="/321-php/">去 腓立比書講義</a>
 <script>
 (function(){
+  try{sessionStorage.setItem('hub321','1');sessionStorage.setItem('hub321.url','/321fellowship/hubtest.html');}catch(e){}
   var A=0,B=0;
   function run(){
     try{A=(window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches))?1:0;}catch(e){}
